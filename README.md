@@ -1,11 +1,13 @@
 # Inference Cost Calculator
 
+**[Live demo](https://rohitrvd.github.io/inference-cost-calculator/)**
+
 Compare **Managed/Serverless API** vs **Self-Hosted GPU** inference cost from first principles. One HTML file, no build, no dependencies, no network calls, no tracking.
 
 ## Run it
 
 - **Double-click `index.html`** (or `run.bat` on Windows, `./run.sh` on macOS/Linux).
-- Or use the hosted copy once GitHub Pages is enabled: `https://<your-user>.github.io/<repo>/`.
+- Or use the hosted copy: **[Live demo](https://rohitrvd.github.io/inference-cost-calculator/)**.
 
 ## What it does
 
