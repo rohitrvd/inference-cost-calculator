@@ -501,7 +501,7 @@ function sensitivity(S){
     {id:'util',name:'Cluster utilization target',keys:['targetUtil'],q:'What utilization can you really sustain at your p99 latency target (and how spiky is real traffic)?',
       v:[[`${clamp(U-20,10,95)}%`,{targetUtil:clamp(U-20,10,95)}],[`${clamp(U+15,10,95)}%`,{targetUtil:clamp(U+15,10,95)}]]},
     {id:'cache',name:'Prefix cache hit rate',keys:['cacheHit'],q:'What share of your input tokens is a repeated prefix (system prompt, shared documents)?',
-      v:[[`${Math.max(0,c-20)}%`,{cacheHit:Math.max(0,c-20)}],[`${Math.min(95,c+20)}%`,{cacheHit:Math.min(95,c+20)}]]},
+      v:[[`${c>0?0:30}%`,{cacheHit:c>0?0:30}],[`${c>=80?95:80}%`,{cacheHit:c>=80?95:80}]]},
     {id:'quant',name:'Weight quantization',keys:['wPrec'],q:'Does your quality bar allow FP8 or INT4 weights? (A/B on your own evals.)',
       v:precs.map(p=>[PREC_LABEL[p],{wPrec:p}])},
     {id:'batch',name:'Batch size / concurrency',keys:['batch','mbu'],q:'What concurrency does your serving stack actually sustain within the ITL target? (Do you have a measured throughput curve?)',
@@ -768,7 +768,7 @@ function tornadoSVG(items,base,metric){
     l.res.forEach((r,j)=>{const v=dv(r), bx=Math.min(x0,X(v)), bw=Math.max(2,Math.abs(X(v)-x0)), by=y+4+j*16;
       const c=v<0?'--down':'--up';
       s+=`<rect x="${bx}" y="${by}" width="${bw}" height="12" rx="3" fill="var(${c})"><title>${esc(l.name)}: ${esc(r.label)} → ${money(v,0)}</title></rect>`;
-      const lx=v<0?bx-5:bx+bw+5; s+=`<text x="${lx}" y="${by+10}" text-anchor="${v<0?'end':'start'}">${esc(r.label)}  ${v>=0?'+':'−'}${money(Math.abs(v),0)}</text>`;});
+      const lx=v<0?bx-5:bx+bw+5; s+=`<text x="${lx}" y="${by+10}" text-anchor="${v<0?'end':'start'}">${esc(r.label)}  ${v===0?'no change':(v>=0?'+':'−')+money(Math.abs(v),0)}</text>`;});
   });
   s+=`<text x="${x0}" y="${m.t-12}" text-anchor="middle">baseline ${money(base,0)}</text><text x="${(m.l+W-m.r)/2}" y="${H-8}" text-anchor="middle">Change in monthly cost vs baseline ($)</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tornado chart of cost sensitivity">${s}</svg>`;
@@ -785,7 +785,7 @@ function sensHTML(R,sens){
    <div class="legend"><span>${sw('--down')}cost falls</span><span>${sw('--up')}cost rises</span></div>
    ${tornadoSVG(items,base,metric)}
    ${det('senstbl','Show sensitivity table (numbers behind the chart)',`<div style="overflow:auto"><table><tr><th>Rank</th><th class="l">Lever</th><th class="l">Cases tested</th><th>${sw('--self')}Self-hosted /mo (Δ)</th><th>${sw('--api')}Managed /mo (Δ)</th><th>Swing</th></tr>${rows}</table></div>`,false)}
-   <div class="small mut" style="margin-top:6px">One-at-a-time changes with everything else at baseline, ranked by swing on the metric chosen above. Cache hit rate moves both sides (managed pricing and self-hosted prefill work); GPU price and quantization move only self-hosted; API price moves only managed.</div></div>`;
+   <div class="small mut" style="margin-top:6px">One-at-a-time changes with everything else at baseline, ranked by swing on the metric chosen above. "No change" can mean the effect is smaller than one whole replica: self-hosted cost moves in replica-sized steps, so small changes may not cross a step. Cache hit rate moves both sides (managed pricing and self-hosted prefill work); GPU price and quantization move only self-hosted; API price moves only managed.</div></div>`;
 }
 function fmtVal(f,v){ if(f[3]==='sel'){const o=f[5].opts.find(x=>x[0]===v); return o?o[1]:v;} return typeof v==='number'?(+v.toFixed(4)).toLocaleString():v; }
 function assumptionsHTML(R){
