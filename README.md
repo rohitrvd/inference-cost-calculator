@@ -2,6 +2,8 @@
 
 **[Live demo](https://rohitrvd.github.io/inference-cost-calculator/)**
 
+![Inference Cost Calculator: executive summary, reliability checks and break-even chart](docs/screenshot.png)
+
 Compare **Managed/Serverless API** vs **Self-Hosted GPU** inference cost from first principles. One HTML file, no build, no dependencies, no network calls, no tracking.
 
 ## Run it
