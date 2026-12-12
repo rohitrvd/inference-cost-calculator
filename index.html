@@ -853,6 +853,9 @@ const PRESETS=[
  ['combo2','Combo + peak ratio 2',{provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1,peakRatio:2}],
  ['combo3','Combo + peak 1.5x + 60% cache hit',{provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1,peakRatio:1.5,cacheHit:60}],
  ['combo70','70B combo (autoscale, reserved, min 1, 1.1x)',{modelPreset:'llama31-70b',provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
+ ['hv100','High volume: combo at 100M req/mo (placeholder prices)',{monthlyReq:100000000,provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
+ ['hv1b','High volume: combo at 1B req/mo (placeholder prices)',{monthlyReq:1000000000,provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
+ ['hv70','High volume: 70B combo at 100M req/mo (placeholder prices)',{modelPreset:'llama31-70b',monthlyReq:100000000,provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
  ['l4combo','L4 combo, ITL 100 ms',{gpuType:'l4',itl:100,provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
 ];
 function applyPreset(id){
