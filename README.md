@@ -26,3 +26,7 @@ Compare **Managed/Serverless API** vs **Self-Hosted GPU** inference cost from fi
 
 1. Create a repo and push this folder to `main`.
 2. Repo **Settings → Pages → Source: GitHub Actions**. The included workflow (`.github/workflows/pages.yml`) deploys `index.html` on every push.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
