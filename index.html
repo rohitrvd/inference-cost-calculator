@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inference Cost Calculator</title>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f5f6f8; --surface:#ffffff; --surface2:#f0f2f5; --line:#dfe3e8; --grid:#e8ebef;
+  --text:#191919; --text2:#5d6570; --text3:#8a919b;
+  --self:#257de0; --api:#f47230; --down:#00a383; --up:#d6457f;
+  --warn-bg:#fff6e0; --warn-line:#e8b53a; --err-bg:#fdeaea; --err-line:#d9534f; --info-bg:#eaf2fd; --info-line:#7aa9e8;
+  --chip-user:#dbeafe; --chip-user-t:#1e4fa0; --chip-def:#fdf0d5; --chip-def-t:#8a5a00;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --bg:#121417; --surface:#191c20; --surface2:#20242a; --line:#2e333a; --grid:#262a30;
+    --text:#efefef; --text2:#a4abb5; --text3:#7b838e;
+    --self:#338ced; --api:#e76624; --down:#14b894; --up:#e24d8b;
+    --warn-bg:#2b2412; --warn-line:#a37c1c; --err-bg:#2e1a1a; --err-line:#b0413d; --info-bg:#172334; --info-line:#35598f;
+    --chip-user:#1b3357; --chip-user-t:#9cc3f5; --chip-def:#3a2e12; --chip-def-t:#e8c06a;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);background:var(--surface);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:18px}
+header .sub{color:var(--text2);font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(330px,400px) 1fr;gap:16px;padding:16px;align-items:start}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}}
+.inputs{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;padding-right:4px}
+@media(max-width:1000px){.inputs{position:static;max-height:none}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{margin:0 0 8px;font-size:15px}
+.card h3{margin:14px 0 6px;font-size:13px;color:var(--text2);text-transform:uppercase;letter-spacing:.04em}
+details.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+details.panel>summary{cursor:pointer;padding:10px 14px;font-weight:600;list-style:none}
+details.panel>summary::before{content:"▸ ";color:var(--text3)}
+details.panel[open]>summary::before{content:"▾ "}
+details.panel .body{padding:0 14px 12px}
+.f{margin:9px 0}
+.f label{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--text2);margin-bottom:3px}
+.f .row{display:flex;gap:6px;align-items:center}
+.f input,.f select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--text);font:inherit}
+.f input:focus,.f select:focus{outline:2px solid var(--self);outline-offset:-1px}
+.f .u{color:var(--text3);font-size:12px;white-space:nowrap;min-width:34px}
+.f .hint{font-size:11.5px;color:var(--text3);margin-top:2px}
+.chip{font-size:10.5px;padding:1px 7px;border-radius:9px;white-space:nowrap;font-weight:600}
+.chip.user{background:var(--chip-user);color:var(--chip-user-t)}
+.chip.def{background:var(--chip-def);color:var(--chip-def-t)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--text2);font-weight:600;font-size:12px}
+td.l,th.l{text-align:left}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+.warns .w{border-left:4px solid;border-radius:6px;padding:7px 10px;margin-bottom:6px;font-size:13px}
+.w.err{background:var(--err-bg);border-color:var(--err-line)}
+.w.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.w.info{background:var(--info-bg);border-color:var(--info-line)}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:8px 0 12px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface2)}
+.tile .k{font-size:12px;color:var(--text2)}
+.tile .v{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.tile .s{font-size:12px;color:var(--text2)}
+.verdict{font-size:15px;margin:6px 0 10px}
+.mut{color:var(--text2)} .small{font-size:12px}
+.q li{margin-bottom:8px}
+button,.btn{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--text);cursor:pointer}
+button:hover{border-color:var(--self)}
+button.primary{background:var(--self);color:#fff;border-color:var(--self)}
+.steps details{border-top:1px solid var(--line);padding:6px 0}
+.steps summary{cursor:pointer;font-weight:600}
+.steps pre{margin:6px 0 2px;white-space:pre-wrap;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--surface2);padding:8px 10px;border-radius:6px}
+svg text{fill:var(--text2);font:11px system-ui,sans-serif}
+svg .t1{fill:var(--text)}
+svg .grid{stroke:var(--grid);stroke-width:1}
+svg .axis{stroke:var(--line)}
+.chartwrap{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.18);display:none;white-space:nowrap;z-index:5}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text2);margin:2px 0 6px;flex-wrap:wrap}
+.meas input{width:100%;min-width:60px;padding:3px 5px;border:1px solid var(--line);border-radius:4px;background:var(--surface2);color:var(--text);font:inherit}
+.footer{color:var(--text3);font-size:12px;padding:6px 16px 30px}
+.tabs-sel{display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:13px}
+.tabs-sel select{padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--text)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Inference Cost Calculator</h1>
+    <div class="sub">Managed/Serverless API vs Self-Hosted GPU · first-principles, every formula visible · runs fully offline, no tracking</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <label class="small mut" for="presetSel">Scenario preset</label>
+    <select id="presetSel" style="padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--text);font:inherit;max-width:320px"></select>
+    <button id="btnJson">Export inputs (JSON)</button>
+    <button id="btnCsv">Export results (CSV)</button>
+    <label class="btn">Import inputs JSON<input type="file" id="fileJson" accept=".json" hidden></label>
+    <button id="btnReset">Reset to defaults</button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="inputs" id="inputs"></aside>
+  <main id="out"></main>
+</div>
+<div class="footer">
+  Pricing and GPU rates change frequently. Every price/rate default here is a <b>placeholder</b> (order-of-magnitude, not a quote) and is marked unverified; GPU specs were entered from public vendor datasheet figures on 2026-12-11 and should be re-checked. Replace with your own quotes and measurements before making decisions. All results are first-order estimates, not benchmarks.
+</div>
+
+<script>
+//==ENGINE START
+const HOURS = 730, SPEC_DATE = '2026-12-11';
+const BYTES = {fp16:2, fp8:1, int4:0.5625}; // INT4 incl. ~4.5-bit group scales/zeros (approx.)
+const PREC_LABEL = {fp16:'FP16/BF16', fp8:'FP8', int4:'INT4'};
+
+const MODELS = {
+  'llama31-8b':  {label:'Llama 3.1 8B',  name:'Llama 3.1 8B',  totalP:8.03, activeP:8.03, layers:32, kvHeads:8, headDim:128, ctx:131072, src:'Meta Llama 3.1 HF config (32 layers, 8 KV heads, d_head 128)'},
+  'llama31-70b': {label:'Llama 3.1 70B', name:'Llama 3.1 70B', totalP:70.6, activeP:70.6, layers:80, kvHeads:8, headDim:128, ctx:131072, src:'Meta Llama 3.1 HF config (80 layers, 8 KV heads, d_head 128)'},
+  'qwen25-7b':   {label:'Qwen2.5 7B',    name:'Qwen2.5 7B',    totalP:7.61, activeP:7.61, layers:28, kvHeads:4, headDim:128, ctx:131072, src:'Qwen2.5 HF config (28 layers, 4 KV heads, d_head 128)'},
+  'qwen25-72b':  {label:'Qwen2.5 72B',   name:'Qwen2.5 72B',   totalP:72.7, activeP:72.7, layers:80, kvHeads:8, headDim:128, ctx:131072, src:'Qwen2.5 HF config (80 layers, 8 KV heads, d_head 128)'},
+  'moe':         {label:'Generic MoE (Mixtral-8x7B-shaped)', name:'Generic MoE', totalP:46.7, activeP:12.9, layers:32, kvHeads:8, headDim:128, ctx:32768, src:'Shaped like Mixtral 8x7B public config (46.7B total, ~12.9B active, top-2 of 8 experts). Illustrative.'},
+  'custom':      {label:'Custom', src:'User-defined'}
+};
+// Specs: public NVIDIA datasheet figures (dense, non-sparse), entered 2026-12-11 - verify. Prices: PLACEHOLDERS.
+const GPUS = {
+  t4:   {label:'NVIDIA T4 16GB',  mem:16,  bw:320,  fp16:65,  fp8:0,    tdp:70,  od:0.35, price:2500,  src:'T4 datasheet: 16GB GDDR6, 320 GB/s, 65 TFLOPS FP16 tensor; no FP8'},
+  l4:   {label:'NVIDIA L4 24GB',  mem:24,  bw:300,  fp16:121, fp8:242,  tdp:72,  od:0.80, price:3000,  src:'L4 datasheet: 24GB, 300 GB/s, 121 TFLOPS FP16 / 242 FP8 dense (spec sheet quotes 2x with sparsity)'},
+  a100: {label:'NVIDIA A100 80GB',mem:80,  bw:2039, fp16:312, fp8:0,    tdp:400, od:2.50, price:15000, src:'A100 80GB SXM datasheet: 2039 GB/s HBM2e, 312 TFLOPS FP16 dense; no FP8'},
+  h100: {label:'NVIDIA H100 80GB SXM',mem:80, bw:3350, fp16:989, fp8:1979, tdp:700, od:3.50, price:30000, src:'H100 SXM datasheet: 3.35 TB/s HBM3, 989 TFLOPS FP16 / 1979 FP8 dense'},
+  h200: {label:'NVIDIA H200 141GB',mem:141,bw:4800, fp16:989, fp8:1979, tdp:700, od:4.50, price:35000, src:'H200 datasheet: 141GB HBM3e, 4.8 TB/s; same compute as H100'},
+  custom:{label:'Custom GPU',src:'User-defined'}
+};
+const API_PRESETS = {
+  small:   {label:'Small open-model host (7-8B class)', in:0.10, out:0.20},
+  large:   {label:'Large open-model host (70B class)',  in:0.60, out:0.80},
+  frontier:{label:'Frontier proprietary model',         in:3.00, out:15.00}
+};
+
+// ---- field definitions (drive both the input UI and the assumptions panel)
+const sel = (...p)=>p.map(x=>Array.isArray(x)?x:[x,x]);
+const FIELDS = [
+ // group, key, label, type, default, opts
+ ['Workload','inTok','Avg input tokens / request','num',1500,{unit:'tok',min:1,why:'Placeholder: typical chat + retrieved-context prompt. Replace with the mean from your logs.'}],
+ ['Workload','outTok','Avg output tokens / request','num',400,{unit:'tok',min:1,why:'Placeholder: typical assistant answer length. Replace with the mean from your logs.'}],
+ ['Workload','loadMode','Load defined as','sel','monthly',{opts:sel(['monthly','Monthly requests'],['rps','Average RPS']),why:'Toggle: model either a monthly request count or an average requests/second.'}],
+ ['Workload','monthlyReq','Monthly requests','num',30000000,{unit:'req',min:0,show:S=>S.loadMode==='monthly',why:'Placeholder volume (~11.4 req/s average). Replace with your forecast.'}],
+ ['Workload','rps','Average RPS','num',12,{unit:'req/s',min:0,step:0.1,show:S=>S.loadMode==='rps',why:'Placeholder. Monthly requests = RPS x 730 h x 3600 s.'}],
+ ['Workload','shape','Traffic shape','sel','bursty',{opts:sel(['steady','Steady'],['bursty','Bursty (diurnal peak)']),why:'Assumption: product traffic is usually peaky. Self-hosted must be sized for the peak.'}],
+ ['Workload','peakRatio','Peak-to-average ratio','num',3,{unit:'x',min:1,step:0.1,show:S=>S.shape==='bursty',why:'Placeholder: 3x is a common planning figure for business-hours traffic; measure yours.'}],
+ ['Workload','peakHours','Hours/day at peak','num',6,{unit:'h',min:0.5,max:23.5,step:0.5,show:S=>S.shape==='bursty',why:'Placeholder. Off-peak rate is derived so the daily mean equals your average.'}],
+ ['Workload','provision','Self-hosted provisioning','sel','static',{opts:sel(['static','Static: provision for peak 24/7'],['autoscale','Autoscale: peak replicas only in peak hours']),why:'Autoscaling saves idle GPU-hours but needs fast scale-up and warm model loading.'}],
+ ['Workload','ttftP50','TTFT target p50 (self-hosted)','num',500,{unit:'ms',min:1,why:'Placeholder SLA for interactive UX; set your product target.'}],
+ ['Workload','ttftP99','TTFT target p99 (self-hosted)','num',2000,{unit:'ms',min:1,why:'Placeholder SLA; tail target drives headroom.'}],
+ ['Workload','itl','Inter-token latency target','num',50,{unit:'ms',min:1,why:'Placeholder: 50 ms/token = 20 tok/s, faster than reading speed for streaming chat.'}],
+ ['Workload','cacheHit','Prefix/prompt cache hit rate','num',30,{unit:'% input',min:0,max:99,why:'Placeholder: share of input tokens that are a repeated prefix (system prompt, shared context). Measure it.'}],
+
+ ['Model','modelPreset','Model preset','sel','llama31-8b',{opts:Object.entries(MODELS).map(([k,v])=>[k,v.label]),why:'Presets use public model configs; picking one fills the fields below.',preset:'model'}],
+ ['Model','modelName','Model name (for measured-table matching)','text','Llama 3.1 8B',{why:'Used to match rows in the measured-throughput table.'}],
+ ['Model','totalP','Total params','num',8.03,{unit:'B',min:0.1,step:0.1,why:'Weights that must sit in GPU memory (all experts for MoE).',model:1}],
+ ['Model','activeP','Active params / token','num',8.03,{unit:'B',min:0.1,step:0.1,why:'Params used per token: = total for dense, smaller for MoE. Drives FLOPs (2 x active).',model:1}],
+ ['Model','layers','Layers','num',32,{min:1,why:'From model config.json.',model:1}],
+ ['Model','kvHeads','KV heads','num',8,{min:1,why:'GQA KV heads from config.json.',model:1}],
+ ['Model','headDim','Head dim','num',128,{min:1,why:'From config.json.',model:1}],
+ ['Model','ctx','Context window','num',131072,{unit:'tok',min:128,why:'Max supported context; checked against your average sequence length.',model:1}],
+ ['Model','wPrec','Weight precision','sel','fp8',{opts:sel(['fp16','FP16 / BF16'],['fp8','FP8'],['int4','INT4 (weight-only)']),why:'Assumption: FP8 is a common production default on Hopper/Ada; confirm quality on your evals.'}],
+ ['Model','kvPrec','KV-cache precision','sel','fp16',{opts:sel(['fp16','FP16 / BF16'],['fp8','FP8'],['int4','INT4']),why:'Default FP16 KV (conservative). FP8 KV halves cache memory.'}],
+ ['Model','batch','Target concurrency (sequences/replica)','num',32,{min:1,max:2048,why:'Placeholder: in-flight sequences per replica; capped by KV memory and your ITL target.'}],
+ ['Model','mbu','Memory-bandwidth utilization (decode)','num',60,{unit:'%',min:5,max:100,why:'Placeholder: fraction of peak HBM bandwidth achieved by the serving engine. Replace with your measurement.'}],
+ ['Model','mfu','Compute utilization / MFU (prefill)','num',40,{unit:'%',min:5,max:100,why:'Placeholder: fraction of peak tensor FLOPS achieved in prefill. Replace with your measurement.'}],
+ ['Model','tpEff','Tensor-parallel efficiency / doubling','num',90,{unit:'%',min:30,max:100,why:'Placeholder: efficiency lost to all-reduce per doubling of GPUs in a replica (applies if GPUs/replica > 1).'}],
+ ['Model','stepOvh','Per-step fixed overhead','num',3,{unit:'ms',min:0,step:0.5,why:'Placeholder: scheduler, sampling, kernel-launch overhead per decode step / prefill.'}],
+ ['Model','overlap','Prefill/decode interaction','sel','serial',{opts:sel(['serial','Time-share (sum, conservative)'],['overlap','Ideal overlap (max)']),why:'Without chunked prefill the GPU alternates prefill and decode. "Overlap" is an optimistic bound.'}],
+ ['Model','memUtil','GPU memory usable fraction','num',90,{unit:'%',min:50,max:100,why:'Inference engines typically reserve ~90% of HBM (e.g. vLLM gpu_memory_utilization default 0.9).'}],
+ ['Model','rtOverhead','Runtime/activation overhead / GPU','num',3,{unit:'GB',min:0,step:0.5,why:'Placeholder: CUDA context, activations, graph buffers. Measure with your engine.'}],
+
+ ['Managed API','apiPreset','Price preset','sel','auto',{opts:[['auto','Auto (by model size)'],['small',API_PRESETS.small.label],['large',API_PRESETS.large.label],['frontier',API_PRESETS.frontier.label],['custom','Custom']],why:'Placeholder price points of plausible magnitude; NOT quotes.',preset:'api'}],
+ ['Managed API','pIn','$ / 1M input tokens','num',0.10,{unit:'$',min:0,step:0.01,why:'PLACEHOLDER - replace with the provider price list you actually use.',price:1}],
+ ['Managed API','pOut','$ / 1M output tokens','num',0.20,{unit:'$',min:0,step:0.01,why:'PLACEHOLDER - output typically priced several x input; replace with your provider.',price:1}],
+ ['Managed API','cacheDisc','Cached-input discount','num',50,{unit:'%',min:0,max:100,why:'Placeholder: providers differ (commonly 50-90% off cached reads). Check yours.'}],
+ ['Managed API','minSpend','Min monthly spend / provisioned commitment','num',0,{unit:'$',min:0,why:'Default none (pay-as-you-go). Enter a commitment floor if you have one.'}],
+ ['Managed API','tpmLimit','Rate limit (tokens/min, 0 = none)','num',0,{unit:'TPM',min:0,why:'Optional: your tier limit; used to warn when peak load plus headroom exceeds it.'}],
+ ['Managed API','tpmHeadroom','Rate-limit headroom required','num',30,{unit:'%',min:0,why:'Placeholder safety margin over peak tokens/min.'}],
+ ['Managed API','apiVerified','Prices last verified (date)','text','not verified',{why:'Enter the date you checked your provider price list.'}],
+
+ ['Self-hosted','gpuType','GPU type','sel','h100',{opts:Object.entries(GPUS).map(([k,v])=>[k,v.label]),why:'Presets fill specs from public datasheets (dated 2026-12-11).',preset:'gpu'}],
+ ['Self-hosted','gpuMem','GPU memory','num',80,{unit:'GB',min:1,why:'Datasheet value.',gpu:1}],
+ ['Self-hosted','gpuBw','Memory bandwidth','num',3350,{unit:'GB/s',min:1,why:'Datasheet value (peak).',gpu:1}],
+ ['Self-hosted','gpuFp16','FP16/BF16 tensor TFLOPS (dense)','num',989,{unit:'TFLOPS',min:1,why:'Datasheet value, dense (non-sparse).',gpu:1}],
+ ['Self-hosted','gpuFp8','FP8 tensor TFLOPS (dense, 0 = none)','num',1979,{unit:'TFLOPS',min:0,why:'Datasheet value, dense. 0 means no native FP8 (FP8 weights then run as weight-only, FP16 compute).',gpu:1}],
+ ['Self-hosted','costMode','GPU pricing mode','sel','od',{opts:sel(['od','On-demand $/GPU-hr'],['res','Reserved $/GPU-hr'],['capex','CapEx amortized (own hardware)']),why:'Toggle between rental and ownership economics.'}],
+ ['Self-hosted','rateOD','On-demand $/GPU-hour','num',3.5,{unit:'$/h',min:0,step:0.05,show:S=>S.costMode==='od',why:'PLACEHOLDER from GPU preset (indicative magnitude only). Replace with your cloud quote.',rate:1}],
+ ['Self-hosted','rateRes','Reserved $/GPU-hour','num',2.1,{unit:'$/h',min:0,step:0.05,show:S=>S.costMode==='res',why:'PLACEHOLDER: ~60% of on-demand. Replace with your commitment quote.',rate:1}],
+ ['Self-hosted','capexPrice','GPU purchase price','num',30000,{unit:'$',min:0,show:S=>S.costMode==='capex',why:'PLACEHOLDER from preset. Replace with a vendor quote (excl. server chassis).',rate:1}],
+ ['Self-hosted','life','Useful life','num',4,{unit:'yr',min:0.5,step:0.5,show:S=>S.costMode==='capex',why:'Assumption: 4-year straight-line depreciation; no residual value, no cost of capital.'}],
+ ['Self-hosted','powerW','Avg power per GPU (incl. host share)','num',910,{unit:'W',min:0,show:S=>S.costMode==='capex',why:'Default = 1.3 x GPU TDP to cover host CPU/NIC share. Placeholder.'}],
+ ['Self-hosted','pue','PUE (cooling overhead)','num',1.3,{min:1,step:0.05,show:S=>S.costMode==='capex',why:'Assumption: 1.3 typical colo; hyperscale can be ~1.1.'}],
+ ['Self-hosted','kwh','Electricity $/kWh','num',0.12,{unit:'$',min:0,step:0.01,show:S=>S.costMode==='capex',why:'Placeholder; use your tariff.'}],
+ ['Self-hosted','hostMo','Hosting/rack/network $ per GPU-month','num',150,{unit:'$',min:0,show:S=>S.costMode==='capex',why:'Placeholder for space, networking, support contract; replace.'}],
+ ['Self-hosted','gprMode','GPUs per replica','sel','auto',{opts:sel(['auto','Auto (smallest that fits)'],['manual','Manual']),why:'Auto picks the smallest tensor-parallel degree (1,2,4,8,16) that fits weights + KV for the target concurrency.'}],
+ ['Self-hosted','gprManual','GPUs per replica (manual)','num',1,{min:1,max:64,show:S=>S.gprMode==='manual',why:'Your TP/PP degree.'}],
+ ['Self-hosted','targetUtil','Cluster utilization target','num',70,{unit:'%',min:10,max:95,why:'Assumption: run at ~70% of saturation to leave queueing headroom. Realistic range 40-80%.'}],
+ ['Self-hosted','redundancy','Redundancy multiplier','num',1.25,{min:1,step:0.05,why:'Assumption: 25% extra replicas for failures / N+1 / rolling deploys.'}],
+ ['Self-hosted','minReplicas','Minimum replicas','num',2,{min:1,why:'Assumption: 2 for availability. Set 1 for non-critical workloads.'}],
+ ['Self-hosted','overhead','Overhead multiplier on GPU cost','num',1.15,{min:1,step:0.05,why:'Assumption: +15% for orchestration, networking, storage, observability, ops buffer.'}],
+];
+const FKEYS = Object.fromEntries(FIELDS.map(f=>[f[1],f]));
+const DEFAULTS = Object.fromEntries(FIELDS.map(f=>[f[1],f[4]]));
+
+const P = x=>x/100;
+const norm = s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const nz = x=>Number.isFinite(x)?x:0;
+
+function gpuRate(S){
+  let r;
+  if(S.costMode==='od') r=S.rateOD;
+  else if(S.costMode==='res') r=S.rateRes;
+  else r = S.capexPrice/(S.life*8760) + S.powerW/1000*S.pue*S.kwh + S.hostMo/HOURS;
+  return r*(S._gpuScale||1);
+}
+function computePrec(S){ return (S.wPrec==='fp8' && S.gpuFp8>0) ? {t:S.gpuFp8,n:'FP8'} : {t:S.gpuFp16,n:'FP16'+(S.wPrec==='fp8'?' (no native FP8: weight-only)':'')}; }
+
+function matchMeasured(S){
+  const rows=(S.measured||[]).filter(r=>r.use!==false && r.tps>0||r.itl>0);
+  const mk=norm(S.modelName), gk=S.gpuType==='custom'?norm(S.gpuName||''):S.gpuType;
+  return (S.measured||[]).filter(r=>{
+    if(r.use===false) return false;
+    const rm=norm(r.model), rg=norm(r.gpu);
+    return rm && mk && (rm===mk||rm.includes(mk)||mk.includes(rm)) && gk && rg.includes(gk) && (r.concurrency>0) && (r.tps>0||r.itl>0);
+  }).sort((a,b)=>a.concurrency-b.concurrency);
+}
+
+function derive(S){
+  const W=[], steps=[]; const L=(t,f,v)=>steps.push({t,f,v});
+  const wB=BYTES[S.wPrec], kvB=BYTES[S.kvPrec];
+  const tot=S.totalP, act=Math.min(S.activeP||tot, tot);
+  if(S.activeP>S.totalP) W.push({lvl:'warn',msg:'Active params exceed total params; clamped to total.'});
+  const rho=act/tot;
+  const weightsGB=tot*wB;
+  const kvTok=2*S.layers*S.kvHeads*S.headDim*kvB;           // bytes / token
+  const seqTok=S.inTok+S.outTok;
+  const kvSeqGB=kvTok*seqTok/1e9;
+  const usable1=S.gpuMem*P(S.memUtil)-S.rtOverhead;
+  L('M1. Weight memory','weights = total params x bytes/param',`${tot} B x ${wB} B = ${weightsGB.toFixed(1)} GB  (${PREC_LABEL[S.wPrec]})`);
+  L('M2. KV cache per token','2 (K,V) x layers x KV heads x head dim x bytes',`2 x ${S.layers} x ${S.kvHeads} x ${S.headDim} x ${kvB} = ${kvTok.toLocaleString()} B/token  (${(kvTok/1024).toFixed(0)} KiB)`);
+  L('M3. KV cache per sequence','KV/token x (avg input + avg output tokens)',`${kvTok.toLocaleString()} B x ${seqTok} = ${kvSeqGB.toFixed(3)} GB  (conservative: no prefix sharing across sequences)`);
+  L('M4. Usable memory per GPU','GPU mem x usable fraction - runtime overhead',`${S.gpuMem} x ${P(S.memUtil)} - ${S.rtOverhead} = ${usable1.toFixed(1)} GB`);
+  let gpr;
+  if(S.gprMode==='manual') gpr=Math.max(1,Math.round(S.gprManual));
+  else{
+    const need=weightsGB+S.batch*kvSeqGB;
+    gpr=[1,2,4,8,16].find(g=>g*usable1>=need) || 16;
+  }
+  const usable=gpr*usable1;
+  const maxSeq=Math.max(0,Math.floor((usable-weightsGB)/kvSeqGB));
+  const maxSeqCtx=Math.max(0,Math.floor((usable-weightsGB)/(kvTok*S.ctx/1e9)));
+  const fits=maxSeq>=1;
+  L('M5. GPUs per replica',S.gprMode==='auto'?'smallest g in {1,2,4,8,16} with g x usable >= weights + target concurrency x KV/seq':'user-specified',`g = ${gpr}  -> replica memory ${usable.toFixed(1)} GB usable`);
+  L('M6. Max concurrent sequences','floor((replica usable - weights) / KV per sequence)',`floor((${usable.toFixed(1)} - ${weightsGB.toFixed(1)}) / ${kvSeqGB.toFixed(3)}) = ${maxSeq}  (at full ${S.ctx.toLocaleString()}-token context: ${maxSeqCtx})`);
+  if(!fits) W.push({lvl:'err',msg:`Model does not fit: weights ${weightsGB.toFixed(1)} GB + 1 sequence KV ${kvSeqGB.toFixed(2)} GB exceed ${usable.toFixed(1)} GB usable on ${gpr} x ${S.gpuMem} GB GPU(s). Raise GPUs per replica, use lower precision, or pick a bigger GPU. Results below are not meaningful.`});
+  if(gpr>8) W.push({lvl:'warn',msg:`Replica spans ${gpr} GPUs (multi-node). The tensor-parallel efficiency assumption is likely optimistic across nodes.`});
+  if(S.ctx<seqTok) W.push({lvl:'warn',msg:`Average sequence (${seqTok} tok) exceeds the model context window (${S.ctx}).`});
+  if(S.wPrec==='fp8' && !(S.gpuFp8>0)) W.push({lvl:'warn',msg:'FP8 weights chosen but this GPU has no native FP8: modeled as weight-only quantization (memory savings, FP16 compute).'});
+  if(S.mbu>85||S.mfu>70) W.push({lvl:'warn',msg:'Utilization (MBU/MFU) above ~85% / ~70% is rarely achieved in production serving; throughput may be overstated.'});
+
+  const tpEff=Math.pow(P(S.tpEff),Math.log2(gpr));
+  const cp=computePrec(S);
+  const BWagg=gpr*S.gpuBw*1e9*tpEff*P(S.mbu);
+  const FLagg=gpr*cp.t*1e12*tpEff*P(S.mfu);
+  L('T1. Effective replica bandwidth & compute','BW = g x BW_gpu x TPeff^log2(g) x MBU ;  FLOPS = g x TFLOPS x TPeff^log2(g) x MFU',`TP eff = ${P(S.tpEff)}^log2(${gpr}) = ${tpEff.toFixed(3)};  BW = ${(BWagg/1e9).toFixed(0)} GB/s;  compute = ${(FLagg/1e12).toFixed(0)} TFLOPS (${cp.n})`);
+
+  const ovh=S.stepOvh/1000;
+  const stepParts=B=>{
+    const wRead = rho>=0.999 ? tot*wB*1e9 : tot*wB*1e9*(1-Math.pow(1-rho,B));
+    const kvRead = B*(S.inTok+S.outTok/2)*kvTok;
+    const tMem=(wRead+kvRead)/BWagg, tCmp=2*act*1e9*B/FLagg;
+    return {wRead,kvRead,tMem,tCmp,t:Math.max(tMem,tCmp)+ovh};
+  };
+  const meas=matchMeasured(S);
+  const usingMeas=meas.length>0;
+  const pts=meas.map(r=>({c:r.concurrency, s: r.itl>0 ? r.itl/1000 : r.concurrency/r.tps}));
+  const step=B=>{
+    if(!usingMeas) return stepParts(B).t;
+    if(pts.length===1) return pts[0].s;
+    if(B<=pts[0].c) return pts[0].s;
+    if(B>=pts[pts.length-1].c) return pts[pts.length-1].s;
+    for(let i=1;i<pts.length;i++) if(B<=pts[i].c){
+      if(pts[i].c===pts[i-1].c) return pts[i].s;
+      const x=(Math.log(B)-Math.log(pts[i-1].c))/(Math.log(pts[i].c)-Math.log(pts[i-1].c));
+      return pts[i-1].s+x*(pts[i].s-pts[i-1].s);
+    }
+  };
+  let B0=Math.max(1,Math.min(Math.round(S.batch),maxSeq));
+  if(usingMeas){
+    const mx=pts[pts.length-1].c;
+    if(B0>mx){B0=mx; W.push({lvl:'info',msg:`Concurrency capped at ${mx}, the largest value in your measured table (no extrapolation).`});}
+    if(pts.length===1) W.push({lvl:'info',msg:'Only one measured point matches: step time is held constant across batch sizes, so batch sensitivity is not captured. Add more concurrency levels.'});
+  }
+  // ITL cap on concurrency
+  let Beff=B0, itlOK=true, limiter='target concurrency';
+  if(B0<Math.round(S.batch)) limiter = maxSeq<Math.round(S.batch)?'KV-cache memory':'measured-table range';
+  if(step(1)>S.itl/1000){ itlOK=false; Beff=1; limiter='ITL infeasible'; }
+  else if(step(B0)>S.itl/1000){
+    let lo=1,hi=B0; while(lo<hi){const mid=Math.ceil((lo+hi)/2); if(step(mid)<=S.itl/1000) lo=mid; else hi=mid-1;}
+    Beff=lo; limiter='ITL SLA';
+  }
+  if(!itlOK) W.push({lvl:'err',msg:`ITL SLA infeasible: even at batch 1, one decode step takes ${(step(1)*1000).toFixed(1)} ms > ${S.itl} ms target on this GPU/replica. Use more GPUs per replica (tensor parallel), a faster GPU, quantization, or relax the SLA.`});
+  const sp=stepParts(Beff), stepB=step(Beff);
+  const memBound = usingMeas ? null : sp.tMem>=sp.tCmp;
+  L('T2. Decode step time',usingMeas?'from measured table (interpolated in log concurrency)':'step = max( (weights read + KV read) / BW , 2 x active params x B / FLOPS ) + overhead; MoE weights read = total x (1-(1-active/total)^B)',
+    usingMeas?`step(${Beff}) = ${(stepB*1000).toFixed(2)} ms`:`B=${Beff}: weights read ${(sp.wRead/1e9).toFixed(1)} GB + KV read ${(sp.kvRead/1e9).toFixed(2)} GB -> mem ${(sp.tMem*1000).toFixed(2)} ms; compute ${(sp.tCmp*1000).toFixed(2)} ms; +${S.stepOvh} ms overhead -> ${(stepB*1000).toFixed(2)} ms (${memBound?'memory-bandwidth-bound':'compute-bound'})`);
+  L('T3. Effective batch','min(target concurrency, KV-memory max, ITL-limited max)',`min(${Math.round(S.batch)}, ${maxSeq}, ITL max) = ${Beff}  (limited by: ${limiter})`);
+  const decTps=Beff/stepB;
+  L('T4. Decode throughput / replica','tokens/s = B / step',`${Beff} / ${(stepB*1000).toFixed(2)} ms = ${decTps.toFixed(0)} output tok/s (${(decTps/gpr).toFixed(0)} per GPU) at saturation`);
+
+  const inEff=Math.max(1,S.inTok*(1-P(S.cacheHit)));
+  let tp, tpSrc;
+  if(usingMeas && meas.some(r=>r.ttft>0)){
+    const r=meas.find(r=>r.ttft>0);
+    const s0=r.itl>0?r.itl:(r.tps>0?r.concurrency/r.tps*1000:0);
+    const base=Math.max(r.ttft-s0, 0.2*r.ttft)/1000;
+    const scale=r.inputTokens>0? inEff/r.inputTokens : 1;
+    tp=base*scale;
+    tpSrc=`measured TTFT ${r.ttft} ms (minus one step)${r.inputTokens>0?` scaled by ${inEff.toFixed(0)}/${r.inputTokens} input tokens`:' (assumes measured at a similar prompt length)'}`;
+  } else {
+    tp=2*act*1e9*inEff/FLagg + ovh;
+    tpSrc='formula';
+  }
+  L('T5. Prefill time / request',tpSrc==='formula'?'t_prefill = 2 x active params x uncached input tokens / FLOPS + overhead  (ignores attention FLOPs: first-order)':'from measured table',
+    `uncached input = ${S.inTok} x (1 - ${P(S.cacheHit)}) = ${inEff.toFixed(0)} tok;  t_prefill = ${(tp*1000).toFixed(1)} ms`);
+  const dec=S.outTok*stepB/Beff;
+  const svc = S.overlap==='overlap'?Math.max(tp,dec):tp+dec;
+  const lamMax=1/svc;
+  L('T6. Replica service time & capacity','decode share per request = out x step / B ;  service = prefill + decode (or max if overlap)',`decode = ${S.outTok} x ${(stepB*1000).toFixed(2)} ms / ${Beff} = ${(dec*1000).toFixed(1)} ms;  service = ${(svc*1000).toFixed(1)} ms -> ${lamMax.toFixed(2)} req/s per replica at 100% busy`);
+
+  // plausibility
+  const roof = (B)=>B*gpr*S.gpuBw*1e9/(tot*wB*1e9*(rho>=0.999?1:(1-Math.pow(1-rho,B)))+B*(S.inTok+S.outTok/2)*kvTok);
+  if(usingMeas){
+    meas.forEach(r=>{
+      const t = r.tps>0?r.tps:(r.itl>0?r.concurrency/(r.itl/1000):0);
+      const ceil=roof(r.concurrency);
+      if(t>1.15*ceil) W.push({lvl:'warn',msg:`Measured row (${r.model} / ${r.gpu} / c=${r.concurrency}) shows ${t.toFixed(0)} tok/s, above the memory-bandwidth roofline (~${ceil.toFixed(0)} tok/s for ${gpr} GPU(s)). Check units, GPU count, speculative decoding or a different quantization.`});
+      else if(t<0.02*ceil) W.push({lvl:'warn',msg:`Measured row (${r.model} / ${r.gpu} / c=${r.concurrency}) is under 2% of the bandwidth roofline (${t.toFixed(0)} vs ~${ceil.toFixed(0)} tok/s): likely misconfigured or mis-measured.`});
+    });
+  } else {
+    W.push({lvl:'info',msg:'Throughput comes from first-order roofline formulas, not measurements. Add benchmark rows (or upload a CSV) for this model + GPU to override them.'});
+  }
+  const d={W,steps,wB,kvB,tot,act,rho,weightsGB,kvTok,seqTok,kvSeqGB,usable1,usable,gpr,maxSeq,maxSeqCtx,fits,B0,Beff,limiter,itlOK,step,stepB,sp,memBound,usingMeas,decTps,inEff,tp,dec,svc,lamMax,cp,tpEff};
+  // latency
+  d.ttftBase = tp+stepB;
+  d.ttftFeasible50 = d.ttftBase*1000<=S.ttftP50;
+  d.ttftFeasible99 = d.ttftBase*1000<=S.ttftP99;
+  if(!d.ttftFeasible99) W.push({lvl:'err',msg:`TTFT SLA infeasible: unloaded TTFT = prefill ${(tp*1000).toFixed(0)} ms + 1 step ${(stepB*1000).toFixed(0)} ms = ${(d.ttftBase*1000).toFixed(0)} ms > p99 target ${S.ttftP99} ms. More replicas will not help; use more GPUs per replica, faster GPU, caching or shorter prompts.`});
+  else if(!d.ttftFeasible50) W.push({lvl:'warn',msg:`Unloaded TTFT ${(d.ttftBase*1000).toFixed(0)} ms exceeds the p50 target ${S.ttftP50} ms; p50 cannot be met by adding replicas.`});
+  return d;
+}
+
+// TTFT under load: unloaded TTFT + M/M/1 waiting-time tail on the prefill queue (first-order).
+// P(W>t) = rho * exp(-(1-rho) t / t_prefill)  =>  w_q = ln(rho/(1-q)) * t_prefill / (1-rho)  for rho > 1-q
+function ttftAt(d,rps,N){
+  const rho=rps/N*d.tp;
+  if(rho>=1) return {p50:Infinity,p99:Infinity,rho};
+  const wq=tail=> rho>tail ? Math.log(rho/tail)*d.tp/(1-rho) : 0;
+  return {rho,p50:d.ttftBase+wq(0.5),p99:d.ttftBase+wq(0.01)};
+}
+function sizeAt(S,d,rps,U){
+  const needPrefill=rps*d.tp/U, needDecode=rps*d.dec/U;
+  const needTP=S.overlap==='overlap'?Math.max(needPrefill,needDecode):needPrefill+needDecode;
+  const N0=Math.max(1,Math.ceil(needTP-1e-9));
+  const chk=N=>{const t=ttftAt(d,rps,N);return (!d.ttftFeasible99||t.p99*1000<=S.ttftP99)&&(!d.ttftFeasible50||t.p50*1000<=S.ttftP50);};
+  let nLat=N0;
+  if(rps>0 && !chk(N0)){
+    let hi=N0*2,g=0; while(!chk(hi)&&g++<60) hi*=2;
+    let lo=N0; while(lo<hi){const m=Math.floor((lo+hi)/2); if(chk(m)) hi=m; else lo=m+1;}
+    nLat=hi;
+  }
+  const nNeed=rps>0?Math.max(N0,nLat):0;
+  const scaled=Math.ceil(nNeed*S.redundancy-1e-9);
+  const rep=Math.max(Math.round(S.minReplicas),scaled);
+  let bind;
+  if(!d.fits) bind='Memory capacity (model does not fit)';
+  else if(nLat>N0) bind='Latency SLA (TTFT queueing headroom)';
+  else if(needPrefill>=needDecode) bind='Prefill compute (compute-bound)';
+  else bind=d.usingMeas?'Decode throughput (measured)':(d.memBound?'Decode memory bandwidth (bandwidth-bound)':'Decode compute (compute-bound)');
+  if(rep>scaled) bind+=' - minimum-replica floor binds';
+  if(d.limiter==='KV-cache memory'||d.limiter==='ITL SLA') bind+=`; batch capped by ${d.limiter}`;
+  return {needPrefill,needDecode,needTP,N0,nLat,nNeed,scaled,rep,bind,rps,U};
+}
+function traffic(S){
+  const sec=HOURS*3600; let avg,monthlyReq;
+  if(S.loadMode==='rps'){avg=S.rps;monthlyReq=avg*sec;} else {monthlyReq=S.monthlyReq;avg=monthlyReq/sec;}
+  const bursty=S.shape==='bursty'&&S.peakRatio>1&&S.peakHours>0&&S.peakHours<24;
+  const peak=bursty?avg*S.peakRatio:avg;
+  const off=bursty?Math.max(0,(24*avg-S.peakHours*peak)/(24-S.peakHours)):avg;
+  return {avg,peak,off,bursty,peakHours:S.peakHours,monthlyReq,sec,inconsistent:bursty&&S.peakHours*S.peakRatio>24};
+}
+const scaleTr=(tr,f)=>({...tr,avg:tr.avg*f,peak:tr.peak*f,off:tr.off*f,monthlyReq:tr.monthlyReq*f});
+function selfCost(S,d,tr,U){
+  const rate=gpuRate(S), g=d.gpr;
+  const sp=sizeAt(S,d,tr.peak,U);
+  const auto=S.provision==='autoscale'&&tr.bursty;
+  const so=auto?sizeAt(S,d,tr.off,U):sp;
+  const frac=tr.bursty?tr.peakHours/24:1;
+  const repHours=auto?HOURS*(frac*sp.rep+(1-frac)*so.rep):HOURS*sp.rep;
+  const gpuHours=repHours*g;
+  const hourly=rate*S.overhead;
+  const cost=gpuHours*hourly;
+  const reqs=tr.avg*tr.sec;
+  const neededRH=reqs*d.svc/3600;
+  const busy=repHours>0?Math.min(1,neededRH/repHours):0;
+  return {sp,so,auto,rate,hourly,repHours,gpuHours,gpus:sp.rep*g,cost,reqs,neededRH,busy,
+    idleCost:cost*(1-busy),effGpuHr:busy>0?hourly/busy:Infinity};
+}
+function managedCost(S,reqs){
+  const sc=S._apiScale||1, c=P(S.cacheHit);
+  const perIn=(S.inTok*(1-c)*S.pIn+S.inTok*c*S.pIn*(1-P(S.cacheDisc)))*sc/1e6;
+  const perOut=S.outTok*S.pOut*sc/1e6;
+  const usage=reqs*(perIn+perOut);
+  return {perIn,perOut,perReq:perIn+perOut,usage,cost:Math.max(S.minSpend,usage),floor:S.minSpend>usage};
+}
+function breakeven(S,d,tr,U){
+  if(!(tr.monthlyReq>0)) return null;
+  const N=61,f0=0.01,f1=100,pts=[];
+  for(let i=0;i<N;i++){
+    const f=f0*Math.pow(f1/f0,i/(N-1)), V=tr.monthlyReq*f;
+    pts.push({f,V,s:selfCost(S,d,scaleTr(tr,f),U).cost,m:managedCost(S,V).cost});
+  }
+  const cross=[];
+  for(let i=1;i<N;i++){
+    const a=pts[i-1].s-pts[i-1].m,b=pts[i].s-pts[i].m;
+    if(a===0||(a<0)!==(b<0)){
+      const x=a===b?0:a/(a-b);
+      cross.push({V:Math.exp(Math.log(pts[i-1].V)+x*(Math.log(pts[i].V)-Math.log(pts[i-1].V))),selfCheaperAfter:b<0});
+    }
+  }
+  const last=pts[N-1], first=pts[0];
+  // break-even = the lowest volume above which self-hosted stays cheaper through the end of the range
+  let be=null;
+  if(last.s<last.m){
+    let k=N-1; while(k>0&&pts[k-1].s<pts[k-1].m) k--;
+    be = k===0 ? {V:first.V,atEdge:true} : {V:cross.filter(c=>c.selfCheaperAfter).pop()?.V ?? pts[k].V};
+  }
+  return {pts,cross,be,lo:first.V,hi:last.V,selfWinsAtEnd:last.s<last.m,selfWinsAtStart:first.s<first.m};
+}
+
+function compute(S, full){
+  const d=derive(S), tr=traffic(S), U=P(S.targetUtil);
+  const W=[...d.W], steps=[...d.steps]; const L=(t,f,v)=>steps.push({t,f,v});
+  if(tr.inconsistent) W.push({lvl:'warn',msg:`Peak hours (${S.peakHours} h) x peak ratio (${S.peakRatio}) exceeds 24: the peak-to-average setting is inconsistent with the average load (off-peak rate clamped to 0).`});
+  if(S.cacheHit>90) W.push({lvl:'warn',msg:'Cache hit rate above 90% is unusual outside templated workloads.'});
+  const self=selfCost(S,d,tr,U), mg=managedCost(S,tr.monthlyReq);
+  const sp=self.sp;
+  L('L1. Traffic','avg RPS = monthly requests / (730 h x 3600);  peak RPS = avg x peak ratio;  off-peak = (24 x avg - peak hours x peak) / (24 - peak hours)',
+    `avg ${tr.avg.toFixed(3)} req/s;  peak ${tr.peak.toFixed(3)} req/s;  off-peak ${tr.off.toFixed(3)} req/s;  monthly ${Math.round(tr.monthlyReq).toLocaleString()} req`);
+  L('S1. Replicas needed (compute / memory / latency)',
+    'prefill need = RPS x t_prefill / U ;  decode need = RPS x t_decode / U ;  throughput need = sum (time-share) or max (overlap);  latency need = smallest N meeting TTFT p50/p99 with M/M/1 prefill-queue tail',
+    `sized at peak ${tr.peak.toFixed(3)} req/s, U=${U}:  prefill ${sp.needPrefill.toFixed(2)};  decode ${sp.needDecode.toFixed(2)};  throughput ${sp.needTP.toFixed(2)} -> ${sp.N0};  latency need ${sp.nLat};  bottleneck: ${sp.bind}`);
+  L('S2. Final replicas & GPUs','replicas = max(min replicas, ceil( max(throughput, latency) x redundancy ))',
+    `max(${S.minReplicas}, ceil(${sp.nNeed} x ${S.redundancy})) = ${sp.rep} replicas x ${d.gpr} GPU = ${self.gpus} GPUs`+(self.auto?`;  off-peak ${self.so.rep} replicas (autoscale)`:''));
+  L('C1. $/GPU-hour',S.costMode==='capex'?'capex/(life x 8760) + kW x PUE x $/kWh + hosting/730':'entered rate',`$${self.rate.toFixed(3)}/GPU-h;  x overhead ${S.overhead} = $${self.hourly.toFixed(3)}`);
+  L('C2. Self-hosted monthly cost','GPU-hours x $/GPU-h x overhead;  GPU-hours = replica-hours x GPUs/replica;  replica-hours = 730 x replicas (static) or time-weighted (autoscale)',
+    `${self.gpuHours.toFixed(0)} GPU-h x $${self.hourly.toFixed(3)} = $${self.cost.toFixed(0)}/month`);
+  L('C3. Busy fraction & idle cost','busy = (requests x service time / 3600) / billed replica-hours;  idle cost = cost x (1 - busy)',
+    `${self.neededRH.toFixed(0)} / ${self.repHours.toFixed(0)} = ${(self.busy*100).toFixed(1)}% busy;  idle = $${self.idleCost.toFixed(0)};  effective $/active GPU-h = $${nz(self.effGpuHr).toFixed(2)}`);
+  L('A1. Managed per request','in tok x [(1-hit) x p_in + hit x p_in x (1-cache discount)] + out tok x p_out  (all /1e6)',
+    `input $${(mg.perIn*1e6/ Math.max(1,S.inTok)).toFixed(4)}/1M eff.;  per request $${mg.perReq.toFixed(6)};  usage $${mg.usage.toFixed(0)};  monthly = max(min spend $${S.minSpend}, usage) = $${mg.cost.toFixed(0)}`);
+  if(self.busy<0.2&&tr.monthlyReq>0) W.push({lvl:'warn',msg:`Average busy fraction is only ${(self.busy*100).toFixed(0)}% (< 20%): self-hosted cost is dominated by idle capacity, so unit costs are unreliable and highly sensitive to utilization.`});
+  if(mg.floor) W.push({lvl:'info',msg:`Managed cost is at your minimum-spend floor ($${S.minSpend.toLocaleString()}); usage is only $${mg.usage.toFixed(0)}.`});
+  if(S.tpmLimit>0){
+    const need=tr.peak*60*(S.inTok+S.outTok)*(1+P(S.tpmHeadroom));
+    if(need>S.tpmLimit) W.push({lvl:'warn',msg:`Managed rate limit: peak need ${Math.round(need).toLocaleString()} tokens/min (incl. ${S.tpmHeadroom}% headroom) exceeds your limit ${S.tpmLimit.toLocaleString()} TPM.`});
+  }
+  // scenarios
+  const mkScen=(name,trs,Us)=>{const s=selfCost(S,d,trs,Us),m=managedCost(S,trs.monthlyReq);return {name,tr:trs,U:Us,s,m};};
+  const pk={...tr,avg:tr.peak,peak:tr.peak,off:tr.peak,bursty:false,monthlyReq:tr.peak*tr.sec};
+  const uLow=clamp(U-0.25,0.15,U), uHigh=clamp(U+0.15,U,0.9);
+  const scen=[
+    mkScen(`Baseline (${Math.round(U*100)}% utilization target)`,tr,U),
+    mkScen('Peak: whole month at peak rate',pk,U),
+    mkScen(`Low utilization target (${Math.round(uLow*100)}%)`,tr,uLow),
+    mkScen(`High utilization target (${Math.round(uHigh*100)}%)`,tr,uHigh),
+  ];
+  const be=full?breakeven(S,d,tr,U):null;
+  if(be && !be.be) W.push({lvl:'info',msg:`No break-even in the realistic range: self-hosted stays more expensive than Managed API up to ${fmtN(be.hi)} requests/month (100x your volume).`});
+  return {S,d,tr,U,self,mg,scen,W,steps,be};
+}
+function quick(S2){
+  const d=derive(S2),tr=traffic(S2),U=P(S2.targetUtil);
+  return {self:selfCost(S2,d,tr,U).cost,mg:managedCost(S2,tr.monthlyReq).cost};
+}
+function sensitivity(S){
+  const U=S.targetUtil, c=S.cacheHit, B=Math.round(S.batch);
+  const precs=['fp16','fp8','int4'].filter(p=>p!==S.wPrec);
+  const tot=S.inTok+S.outTok, r=S.outTok/S.inTok;
+  const ratio=f=>{const r2=r*f,i2=tot/(1+r2);return {...S,inTok:i2,outTok:tot-i2};};
+  const peakR=S.shape==='bursty'?S.peakRatio:null;
+  const L=[
+    {id:'util',name:'Cluster utilization target',keys:['targetUtil'],q:'What utilization can you really sustain at your p99 latency target (and how spiky is real traffic)?',
+      v:[[`${clamp(U-20,10,95)}%`,{targetUtil:clamp(U-20,10,95)}],[`${clamp(U+15,10,95)}%`,{targetUtil:clamp(U+15,10,95)}]]},
+    {id:'cache',name:'Prefix cache hit rate',keys:['cacheHit'],q:'What share of your input tokens is a repeated prefix (system prompt, shared documents)?',
+      v:[[`${Math.max(0,c-20)}%`,{cacheHit:Math.max(0,c-20)}],[`${Math.min(95,c+20)}%`,{cacheHit:Math.min(95,c+20)}]]},
+    {id:'quant',name:'Weight quantization',keys:['wPrec'],q:'Does your quality bar allow FP8 or INT4 weights? (A/B on your own evals.)',
+      v:precs.map(p=>[PREC_LABEL[p],{wPrec:p}])},
+    {id:'batch',name:'Batch size / concurrency',keys:['batch','mbu'],q:'What concurrency does your serving stack actually sustain within the ITL target? (Do you have a measured throughput curve?)',
+      v:[[`${Math.max(1,Math.round(B/2))}`,{batch:Math.max(1,Math.round(B/2))}],[`${Math.min(2048,B*2)}`,{batch:Math.min(2048,B*2)}]]},
+    {id:'inout',name:'Output : input token ratio',keys:['inTok','outTok'],q:'What are your real mean (and p95) input and output token counts per request?',
+      v:[['out/in x0.5',ratio(0.5)],['out/in x2',ratio(2)]].map(([l,s2])=>[l,s2])},
+    {id:'volume',name:'Request volume',keys:['monthlyReq','rps'],q:'How many requests per month do you really expect (and how certain is the forecast)?',
+      v:[['x0.5',S.loadMode==='rps'?{rps:S.rps*0.5}:{monthlyReq:S.monthlyReq*0.5}],['x2',S.loadMode==='rps'?{rps:S.rps*2}:{monthlyReq:S.monthlyReq*2}]]},
+    {id:'gpu',name:'GPU $/hour (±30%)',keys:['rateOD','rateRes','capexPrice','costMode'],q:'What GPU price can you actually get (committed/reserved rate, or purchase quote)?',
+      v:[['-30%',{_gpuScale:(S._gpuScale||1)*0.7}],['+30%',{_gpuScale:(S._gpuScale||1)*1.3}]]},
+    {id:'api',name:'API price (±30%)',keys:['pIn','pOut','apiPreset'],q:'What are your provider\'s actual input/output/cached prices at your volume tier (and any negotiated discount)?',
+      v:[['-30%',{_apiScale:(S._apiScale||1)*0.7}],['+30%',{_apiScale:(S._apiScale||1)*1.3}]]},
+    {id:'mbu',name:'Bandwidth utilization (MBU)',keys:['mbu'],q:'Do you have measured tokens/sec for this model on this GPU? (replaces the roofline guess)',
+      v:[[`${Math.round(S.mbu*0.75)}%`,{mbu:S.mbu*0.75}],[`${Math.round(Math.min(95,S.mbu*1.25))}%`,{mbu:Math.min(95,S.mbu*1.25)}]]},
+  ];
+  if(peakR) L.push({id:'peak',name:'Peak-to-average ratio',keys:['peakRatio','peakHours'],q:'How peaky is your traffic: what is the real peak-to-average ratio and how long does the peak last?',
+      v:[[`${Math.max(1,+(peakR*0.5).toFixed(2))}x`,{peakRatio:Math.max(1,peakR*0.5)}],[`${+(peakR*2).toFixed(2)}x`,{peakRatio:peakR*2}]]});
+  const base=quick(S);
+  L.forEach(l=>{
+    l.res=l.v.map(([label,patch])=>{const q=quick({...S,...patch});return {label,self:q.self,mg:q.mg,dSelf:q.self-base.self,dMg:q.mg-base.mg,ratio:q.self/q.mg};});
+    const ss=[base.self,...l.res.map(x=>x.self)], ms=[base.mg,...l.res.map(x=>x.mg)];
+    const rs=[base.self/base.mg,...l.res.map(x=>x.ratio)];
+    l.swingSelf=Math.max(...ss)-Math.min(...ss);
+    l.swingMg=Math.max(...ms)-Math.min(...ms);
+    const gaps=[base.self-base.mg,...l.res.map(x=>x.self-x.mg)];
+    l.swingGap=Math.max(...gaps)-Math.min(...gaps);
+    l.ratioImpact=(Math.max(...rs)-Math.min(...rs))/(base.self/base.mg);
+    l.flips=rs.some(x=>x<1)&&rs.some(x=>x>=1);
+  });
+  return {base,levers:L};
+}
+function missingInputs(S,sens,touched){
+  const wantMeas = !(S.measured&&S.measured.length);
+  return sens.levers.filter(l=>{
+    if(l.id==='mbu') return wantMeas && !touched.mbu;
+    if(l.id==='volume') return !(touched.monthlyReq||touched.rps);
+    if(l.id==='gpu') return !(touched.rateOD||touched.rateRes||touched.capexPrice);
+    if(l.id==='api') return !(touched.pIn||touched.pOut);
+    if(l.id==='inout') return !(touched.inTok&&touched.outTok);
+    if(l.id==='peak') return !(touched.peakRatio);
+    return l.keys.some(k=>!touched[k]);
+  }).sort((a,b)=>b.ratioImpact-a.ratioImpact).slice(0,5);
+}
+function fmtN(n){
+  if(!Number.isFinite(n)) return '∞';
+  const a=Math.abs(n);
+  if(a>=1e9) return (n/1e9).toFixed(a>=1e10?0:1)+'B';
+  if(a>=1e6) return (n/1e6).toFixed(a>=1e7?0:1)+'M';
+  if(a>=1e3) return (n/1e3).toFixed(a>=1e4?0:1)+'K';
+  return a>=100?n.toFixed(0):a>=1?n.toFixed(1):n.toFixed(3);
+}
+function money(n,dp){
+  if(!Number.isFinite(n)) return '∞';
+  const a=Math.abs(n);
+  if(dp==null) dp=a>=100?0:a>=1?2:a>=0.01?3:5;
+  return (n<0?'-':'')+'$'+a.toLocaleString(undefined,{minimumFractionDigits:dp,maximumFractionDigits:dp});
+}
+//==ENGINE END
+
+//==UI START
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S, touched, tornadoMetric='self', openSet=new Set();
+function freshState(){ S={...DEFAULTS,measured:[],_gpuScale:1,_apiScale:1,gpuName:'Custom GPU'}; touched={}; }
+freshState();
+
+function applyModel(k){
+  const m=MODELS[k]; if(!m||k==='custom') return;
+  Object.assign(S,{modelName:m.name,totalP:m.totalP,activeP:m.activeP,layers:m.layers,kvHeads:m.kvHeads,headDim:m.headDim,ctx:m.ctx});
+  ['modelName','totalP','activeP','layers','kvHeads','headDim','ctx'].forEach(x=>delete touched[x]);
+  applyApi();
+}
+function applyGpu(k){
+  const g=GPUS[k]; if(!g||k==='custom') return;
+  Object.assign(S,{gpuMem:g.mem,gpuBw:g.bw,gpuFp16:g.fp16,gpuFp8:g.fp8,powerW:Math.round(g.tdp*1.3),rateOD:g.od,rateRes:+(g.od*0.6).toFixed(2),capexPrice:g.price,gpuName:g.label});
+  ['gpuMem','gpuBw','gpuFp16','gpuFp8','powerW','rateOD','rateRes','capexPrice'].forEach(x=>delete touched[x]);
+}
+function applyApi(){
+  if(S.apiPreset==='custom') return;
+  const k=S.apiPreset==='auto'?(S.activeP<20?'small':'large'):S.apiPreset;
+  S.pIn=API_PRESETS[k].in; S.pOut=API_PRESETS[k].out; delete touched.pIn; delete touched.pOut;
+}
+
+const BASIC=['inTok','outTok','loadMode','monthlyReq','rps','shape','peakRatio','modelPreset','gpuType'];
+let advOpen=false;
+function fieldHTML([_,k,label,type,def,o]){
+  let inp;
+  if(type==='sel') inp=`<select data-k="${k}">${o.opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')}</select>`;
+  else if(type==='text') inp=`<input type="text" data-k="${k}">`;
+  else inp=`<input type="number" data-k="${k}" ${o.min!=null?`min="${o.min}"`:''} ${o.max!=null?`max="${o.max}"`:''} step="${o.step||'any'}">`;
+  return `<div class="f" data-f="${k}"><label><span>${esc(label)}</span><span class="chip def" data-chip="${k}">default</span></label><div class="row">${inp}<span class="u">${o.unit||''}</span></div><div class="hint">${esc(o.why)}</div></div>`;
+}
+function buildInputs(){
+  const groups=[...new Set(FIELDS.map(f=>f[0]))];
+  const nAdv=FIELDS.filter(f=>!BASIC.includes(f[1])).length;
+  let html=`<details class="panel" open><summary>Basic inputs</summary><div class="body">${BASIC.map(k=>fieldHTML(FKEYS[k])).join('')}
+    <div class="small mut" style="margin-top:8px">Everything else uses labelled default assumptions, so the results are always complete.</div>
+    <button id="advBtn" style="margin-top:8px;width:100%"></button></div></details><div id="adv">`;
+  groups.forEach(g=>{
+    const fs=FIELDS.filter(f=>f[0]===g&&!BASIC.includes(f[1])); if(!fs.length) return;
+    html+=`<details class="panel" ${advOpen?'open':''}><summary>${g}${g==='Managed API'||g==='Self-hosted'?' mode':''} (advanced)</summary><div class="body">${fs.map(fieldHTML).join('')}</div></details>`;
+  });
+  html+=`<details class="panel" open id="measPanel"><summary>Measured throughput (overrides formulas)</summary><div class="body">
+    <div class="small mut">Your own benchmark rows. Rows whose model + GPU match the current selection replace the roofline formulas (step time, TTFT). Columns: model, gpu, concurrency, output tok/s (per replica), TTFT ms, ITL ms, optional input tokens. Nothing is pre-seeded: no benchmark figures were invented.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><label class="btn small">Upload CSV<input type="file" id="fileCsv" accept=".csv,text/csv" hidden></label><button id="addRow" class="small">+ Row</button><button id="tplCsv" class="small">CSV template</button><button id="clrRows" class="small">Clear</button></div>
+    <div id="measStatus" class="small"></div><div style="overflow:auto"><table class="meas" id="measTbl"></table></div></div></details></div>`;
+  $('#inputs').innerHTML=html;
+  const setAdv=()=>{$('#adv').hidden=!advOpen; $('#advBtn').textContent=advOpen?'Hide advanced assumptions':`Show advanced assumptions (${nAdv} more fields)`;};
+  $('#advBtn').onclick=()=>{advOpen=!advOpen;setAdv();}; setAdv();
+  $('#inputs').addEventListener('input',onField); $('#inputs').addEventListener('change',onField);
+  renderMeas();
+  $('#addRow').onclick=()=>{S.measured.push({use:true,model:S.modelName,gpu:S.gpuType==='custom'?S.gpuName:S.gpuType.toUpperCase(),concurrency:S.batch,tps:0,ttft:0,itl:0,inputTokens:0});renderMeas();update();};
+  $('#clrRows').onclick=()=>{S.measured=[];renderMeas();update();};
+  $('#tplCsv').onclick=()=>download('throughput_template.csv','model,gpu,concurrency,output_tokens_per_sec,ttft_ms,itl_ms,input_tokens\nLlama 3.1 8B,H100,32,,,,\n','text/csv');
+  $('#fileCsv').onchange=e=>{const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{const rows=parseCsv(r.result); S.measured=rows; renderMeas(); update(); if(!rows.length) alert('No valid rows found. Need columns: model, gpu, concurrency, output_tokens_per_sec (or itl_ms).');}; r.readAsText(f); e.target.value='';};
+  syncInputs();
+}
+function onField(e){
+  const el=e.target.closest('[data-k]'); if(!el) return;
+  const k=el.dataset.k, f=FKEYS[k], o=f[5];
+  let v = f[3]==='num' ? parseFloat(el.value) : el.value;
+  if(f[3]==='num'){ if(!Number.isFinite(v)) v=0; if(o.min!=null) v=Math.max(o.min,v); if(o.max!=null) v=Math.min(o.max,v); }
+  S[k]=v;
+  if(o.preset==='model'){ applyModel(v); }
+  else if(o.preset==='gpu'){ applyGpu(v); }
+  else if(o.preset==='api'){ applyApi(); }
+  else{
+    touched[k]=true;
+    if(o.model && S.modelPreset!=='custom') S.modelPreset='custom';
+    if(o.gpu){ S.gpuType='custom'; S.gpuName='Custom GPU'; }
+    if(o.price) S.apiPreset='custom';
+  }
+  if(o.preset||o.model||o.gpu||o.price) syncInputs(el); else syncChips();
+  update();
+}
+function syncChips(){
+  document.querySelectorAll('[data-chip]').forEach(c=>{const u=!!touched[c.dataset.chip]; c.className='chip '+(u?'user':'def'); c.textContent=u?'user input':'default assumption';});
+  document.querySelectorAll('[data-f]').forEach(d=>{const f=FKEYS[d.dataset.f][5]; d.style.display=(f.show&&!f.show(S))?'none':'';});
+}
+function syncInputs(skip){
+  document.querySelectorAll('[data-k]').forEach(el=>{ if(el===skip) return; const v=S[el.dataset.k]; el.value=(typeof v==='number')?+v.toFixed(6):v; });
+  syncChips();
+}
+function renderMeas(){
+  const cols=[['use','use'],['model','model'],['gpu','gpu'],['concurrency','conc.'],['tps','out tok/s'],['ttft','TTFT ms'],['itl','ITL ms'],['inputTokens','in tok']];
+  $('#measTbl').innerHTML='<tr>'+cols.map(c=>`<th>${c[1]}</th>`).join('')+'<th></th></tr>'+S.measured.map((r,i)=>'<tr>'+cols.map(([k])=>k==='use'?`<td><input type="checkbox" data-r="${i}" data-c="use" ${r.use!==false?'checked':''}></td>`:`<td><input data-r="${i}" data-c="${k}" value="${esc(r[k]??'')}" ${k==='model'||k==='gpu'?'':'type="number" step="any"'}></td>`).join('')+`<td><button data-del="${i}" class="small">×</button></td></tr>`).join('');
+  $('#measTbl').oninput=e=>{const t=e.target; if(t.dataset.r==null) return; const r=S.measured[+t.dataset.r], c=t.dataset.c; r[c]= c==='use'?t.checked:(c==='model'||c==='gpu'?t.value:(parseFloat(t.value)||0)); update();};
+  $('#measTbl').onclick=e=>{const b=e.target.closest('[data-del]'); if(b){S.measured.splice(+b.dataset.del,1);renderMeas();update();}};
+}
+function parseCsv(txt){
+  const lines=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim());
+  if(lines.length<2) return [];
+  const split=l=>{const o=[];let cur='',q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===','&&!q){o.push(cur);cur='';}else cur+=ch;}o.push(cur);return o.map(s=>s.trim());};
+  const hdr=split(lines[0]).map(norm);
+  const idx=(...names)=>hdr.findIndex(h=>names.includes(h));
+  const ix={model:idx('model'),gpu:idx('gpu','hardware'),c:idx('concurrency','batch','batchsize'),tps:idx('outputtokenspersec','outputtokenssec','outputtoks','tps','outputtokenspersecond'),ttft:idx('ttftms','ttft'),itl:idx('itlms','itl'),inp:idx('inputtokens','inputlen')};
+  return lines.slice(1).map(l=>{const c=split(l);const g=i=>i>=0?parseFloat(c[i]):0;
+    return {use:true,model:ix.model>=0?c[ix.model]:'',gpu:ix.gpu>=0?c[ix.gpu]:'',concurrency:g(ix.c)||0,tps:g(ix.tps)||0,ttft:g(ix.ttft)||0,itl:g(ix.itl)||0,inputTokens:g(ix.inp)||0};
+  }).filter(r=>r.model&&r.gpu&&r.concurrency>0&&(r.tps>0||r.itl>0));
+}
+
+// ---------- rendering
+const det=(id,title,body,open)=>`<details data-id="${id}" ${(openSet.has(id)||(open&&!openSet.has('!'+id)))?'open':''}><summary>${title}</summary>${body}</details>`;
+const sw=c=>`<span class="sw" style="background:var(${c})"></span>`;
+function warnsHTML(R){
+  const order={err:0,warn:1,info:2}; const w=[...R.W].sort((a,b)=>order[a.lvl]-order[b.lvl]);
+  const ic={err:'⛔ ',warn:'⚠ ',info:'ℹ '};
+  const hot=w.filter(x=>x.lvl!=='info'), notes=w.filter(x=>x.lvl==='info');
+  const one=x=>`<div class="w ${x.lvl}">${ic[x.lvl]}${esc(x.msg)}</div>`;
+  if(!hot.length&&!notes.length) return '';
+  return `<div class="card warns"><h2>Reliability checks</h2>${hot.length?hot.map(one).join(''):'<div class="mut small">No warnings.</div>'}${notes.length?det('notes',`${notes.length} note${notes.length>1?'s':''}`,notes.map(one).join(''),false):''}</div>`;
+}
+function summaryHTML(R){
+  const {S:s,d,tr,self,mg,be}=R; const sp=self.sp;
+  const totTok=tr.monthlyReq*(s.inTok+s.outTok);
+  const selfBl=self.cost/totTok*1e6, mgBl=mg.cost/totTok*1e6;
+  const cheaper=self.cost<mg.cost?'self':'mg'; const hi=Math.max(self.cost,mg.cost), lo=Math.min(self.cost,mg.cost);
+  let beTxt;
+  if(!be) beTxt='Break-even cannot be computed (zero volume).';
+  else if(be.be&&be.be.atEdge) beTxt=`Self-hosted is cheaper across the whole examined range (down to ${fmtN(be.lo)} req/month).`;
+  else if(be.be) beTxt=`Break-even: self-hosted becomes cheaper above about ${fmtN(be.be.V)} requests/month (${(be.be.V/tr.monthlyReq).toFixed(2)}x your volume).`;
+  else beTxt=`No break-even in a realistic range: Managed API stays cheaper up to ${fmtN(be.hi)} requests/month (100x your volume).`;
+  const verdict=`${cheaper==='self'?'Self-hosted':'Managed API'} is cheaper at your inputs: ${money(lo,0)} vs ${money(hi,0)} per month (${(hi/Math.max(lo,1e-9)).toFixed(1)}x difference). ${beTxt}`;
+  const tile=(k,v,sub,c)=>`<div class="tile"><div class="k">${sw(c)}${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const rows=[
+    ['Monthly cost',money(mg.cost,0),money(self.cost,0)],
+    ['Annual cost',money(mg.cost*12,0),money(self.cost*12,0)],
+    ['Blended $/1M tokens (input+output, cache applied)',money(mgBl),money(selfBl)],
+    ['Cost per request',money(mg.cost/tr.monthlyReq,5),money(self.cost/tr.monthlyReq,5)],
+    ['Cost per 1,000 requests',money(mg.cost/tr.monthlyReq*1000,3),money(self.cost/tr.monthlyReq*1000,3)],
+    ['Primary bottleneck','Provider capacity / rate limits',esc(sp.bind)],
+    ['Fleet (sized for peak)','n/a (serverless)',`${sp.rep} replicas x ${d.gpr} GPU = ${self.gpus} GPUs`],
+    ['Effective $ / active GPU-hour','n/a',money(nz(self.effGpuHr),2)+` (list ${money(self.rate,2)}; ${(self.busy*100).toFixed(0)}% busy)`],
+    ['Idle-capacity cost / month','$0 (pay per token)',`${money(self.idleCost,0)} (${((1-self.busy)*100).toFixed(0)}% of spend)`],
+  ];
+  const share=d.tp/(d.tp+d.dec);
+  const impl=`<div class="small mut" style="margin-top:8px">Self-hosted cost allocated by GPU time-share (prefill ${(100*share).toFixed(0)}% / decode ${(100*(1-share)).toFixed(0)}%): implied about ${money(self.cost*share/(tr.monthlyReq*s.inTok)*1e6)} per 1M input tokens and ${money(self.cost*(1-share)/(tr.monthlyReq*s.outTok)*1e6)} per 1M output tokens (raw tokens, before cache effects). Output costs more per token because decode is memory-bandwidth-bound.</div>`;
+  return `<div class="card"><h2>Executive summary</h2><div class="verdict">${esc(verdict)}</div>
+   <div class="hero">${tile('Managed API / month',money(mg.cost,0),`${money(mgBl)} per 1M tokens`,'--api')}${tile('Self-hosted / month',money(self.cost,0),`${money(selfBl)} per 1M tokens · ${self.gpus} GPUs`,'--self')}${tile('Load',`${tr.avg.toFixed(1)} req/s avg`,`peak ${tr.peak.toFixed(1)} req/s · ${fmtN(tr.monthlyReq)} req/month`,'--grid')}</div>
+   <div style="overflow:auto"><table><tr><th>Metric</th><th>${sw('--api')}Managed API</th><th>${sw('--self')}Self-hosted</th></tr>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table></div>${impl}
+   <div class="small mut" style="margin-top:6px">API prices last verified: ${esc(s.apiVerified)}. GPU specs entered ${SPEC_DATE} from public datasheets. GPU rates and API prices are placeholders unless you replaced them (see assumptions), and they change frequently.</div></div>`;
+}
+function missingHTML(R,sens){
+  const m=missingInputs(R.S,sens,touched);
+  if(!m.length) return `<div class="card"><h2>Missing high-impact inputs</h2><div class="mut">All high-impact inputs have been set by you.</div></div>`;
+  const base=sens.base.self/sens.base.mg;
+  return `<div class="card"><h2>Missing high-impact inputs</h2><div class="small mut">Still at defaults, ranked by how much they move the Self-hosted / Managed cost ratio (now ${base.toFixed(2)}). The baseline above is complete without them.</div>
+  <ol class="q">${m.map(l=>{const lo=Math.min(...l.res.map(x=>x.ratio)),hi=Math.max(...l.res.map(x=>x.ratio));
+    return `<li><b>${esc(l.q)}</b><br><span class="small mut">${esc(l.name)} (${l.res.map(x=>esc(x.label)).join(' / ')}) moves the ratio to ${lo.toFixed(2)} – ${hi.toFixed(2)}${l.flips?' — <b>could flip which option is cheaper</b>':''}.</span></li>`;}).join('')}</ol></div>`;
+}
+const fold=(id,title,card)=>`<div class="card" style="padding:4px 16px">${det(id,`<span style="font-size:15px;font-weight:600">${title}</span>`,card.replace(/^<div class="card">/,'<div>').replace(/<h2>.*?<\/h2>/,''),false)}</div>`;
+function scenHTML(R){
+  const rows=R.scen.map(c=>{const ch=c.s.cost<c.m.cost?'Self-hosted':'Managed';
+    return `<tr><td>${esc(c.name)}</td><td>${money(c.s.cost,0)}</td><td>${money(c.s.cost*12,0)}</td><td>${c.s.sp.rep}x${R.d.gpr} (${c.s.gpus} GPU)</td><td>${(c.s.busy*100).toFixed(0)}%</td><td>${money(c.m.cost,0)}</td><td>${money(c.m.cost*12,0)}</td><td>${ch}</td></tr>`;}).join('');
+  return `<div class="card"><h2>Scenarios</h2><div style="overflow:auto"><table><tr><th>Scenario</th><th>${sw('--self')}Self-hosted /mo</th><th>/yr</th><th>Replicas x GPUs</th><th>Busy</th><th>${sw('--api')}Managed /mo</th><th>/yr</th><th>Cheaper</th></tr>${rows}</table></div>
+  <div class="small mut" style="margin-top:6px">Peak scenario: the entire month runs at your peak rate. Utilization scenarios re-size the fleet at a lower/higher cluster-utilization target (low = target − 25 pts, high = target + 15 pts, capped at 90%). "Busy" = share of billed replica-hours doing useful work at saturated service rate.</div></div>`;
+}
+function beChartHTML(R){
+  const be=R.be; if(!be) return '';
+  const W=760,H=340,m={l:70,r:120,t:16,b:44};
+  const all=be.pts.flatMap(p=>[p.s,p.m]).filter(v=>v>0);
+  const x0=Math.log10(be.pts[0].V),x1=Math.log10(be.pts[be.pts.length-1].V);
+  let y0=Math.floor(Math.log10(Math.min(...all))),y1=Math.ceil(Math.log10(Math.max(...all)));
+  if(y1<=y0) y1=y0+1;
+  const X=v=>m.l+(Math.log10(v)-x0)/(x1-x0)*(W-m.l-m.r), Y=v=>H-m.b-(Math.log10(Math.max(v,1e-9))-y0)/(y1-y0)*(H-m.t-m.b);
+  let g='';
+  for(let e=y0;e<=y1;e++){const y=Y(10**e); g+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}"/><text x="${m.l-8}" y="${y+4}" text-anchor="end">${money(10**e,0)}</text>`;}
+  for(let e=Math.ceil(x0);e<=Math.floor(x1);e++){const x=X(10**e); g+=`<line class="grid" x1="${x}" x2="${x}" y1="${m.t}" y2="${H-m.b}"/><text x="${x}" y="${H-m.b+16}" text-anchor="middle">${fmtN(10**e)}</text>`;}
+  g+=`<text x="${(m.l+W-m.r)/2}" y="${H-6}" text-anchor="middle">Requests per month (log scale, same traffic shape)</text><text transform="translate(14 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle">Monthly cost (log scale)</text>`;
+  const line=(k,c)=>`<polyline fill="none" stroke="var(${c})" stroke-width="2.25" stroke-linejoin="round" points="${be.pts.map(p=>X(p.V).toFixed(1)+','+Y(p[k]).toFixed(1)).join(' ')}"/>`;
+  const cx=X(R.tr.monthlyReq);
+  let marks=`<line x1="${cx}" x2="${cx}" y1="${m.t}" y2="${H-m.b}" stroke="var(--text3)" stroke-dasharray="4 4"/><text x="${cx+4}" y="${m.t+10}">your volume</text>`;
+  be.cross.forEach(c=>{const p=be.pts.reduce((a,b)=>Math.abs(Math.log(b.V/c.V))<Math.abs(Math.log(a.V/c.V))?b:a);const y=Y((p.s+p.m)/2);
+    marks+=`<circle cx="${X(c.V)}" cy="${y}" r="5" fill="var(--text)" stroke="var(--surface)" stroke-width="2"/><text class="t1" x="${X(c.V)+8}" y="${y-8}">break-even ${fmtN(c.V)}</text>`;});
+  const last=be.pts[be.pts.length-1];
+  const close=Math.abs(Y(last.m)-Y(last.s))<14;
+  const lm=`<text class="t1" x="${W-m.r+6}" y="${Y(last.m)+(close&&last.m<last.s?-6:close?16:4)}" style="fill:var(--api)">Managed API</text>`;
+  const ls=`<text class="t1" x="${W-m.r+6}" y="${Y(last.s)+(close&&last.s<last.m?-6:close?16:4)}" style="fill:var(--self)">Self-hosted</text>`;
+  const headline=be.be&&!be.be.atEdge?`Break-even at about ${fmtN(be.be.V)} requests/month.`:be.be?'Self-hosted is cheaper across the entire examined range.':`No break-even within 100x your volume (${fmtN(be.hi)} req/month): Managed API stays cheaper.`;
+  return `<div class="card"><h2>Cost vs. volume and break-even</h2>
+   <div class="verdict">${esc(headline)}${be.cross.length>1?' Multiple crossovers: whole-replica steps and a minimum-spend floor can create several.':''}</div>
+   <div class="legend"><span>${sw('--api')}Managed API (linear in volume, with min-spend floor)</span><span>${sw('--self')}Self-hosted (stepwise: whole replicas, min replicas, redundancy)</span></div>
+   <div class="chartwrap"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cost versus monthly request volume for managed and self-hosted inference">${g}${line('m','--api')}${line('s','--self')}${marks}${lm}${ls}<line id="beX" y1="${m.t}" y2="${H-m.b}" stroke="var(--text3)" style="display:none"/><rect id="beHit" x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/></svg><div class="tip" id="beTip"></div></div>
+   <div class="small mut">Range: 1% to 10,000% of your volume. Self-hosted is re-sized at every point with your peak shape held constant. ${R.S.provision==='static'?'Static provisioning: you always pay for peak capacity.':'Autoscale mode.'}</div></div>`;
+}
+function wireBeChart(R){
+  const hit=$('#beHit'); if(!hit) return; const svg=hit.ownerSVGElement, tip=$('#beTip'), line=$('#beX'), be=R.be;
+  const W=760,m={l:70,r:120}, x0=Math.log10(be.pts[0].V), x1=Math.log10(be.pts[be.pts.length-1].V);
+  hit.onmousemove=e=>{const r=svg.getBoundingClientRect(); const px=(e.clientX-r.left)/r.width*W; const lv=x0+(px-m.l)/(W-m.l-m.r)*(x1-x0);
+    const p=be.pts.reduce((a,b)=>Math.abs(Math.log10(b.V)-lv)<Math.abs(Math.log10(a.V)-lv)?b:a);
+    const x=m.l+(Math.log10(p.V)-x0)/(x1-x0)*(W-m.l-m.r); line.setAttribute('x1',x);line.setAttribute('x2',x);line.style.display='';
+    tip.style.display='block'; tip.style.left=Math.min(x/W*r.width+12,r.width-210)+'px'; tip.style.top='20px';
+    tip.innerHTML=`<b>${fmtN(p.V)} req/month</b><br>${sw('--api')}Managed: ${money(p.m,0)}<br>${sw('--self')}Self-hosted: ${money(p.s,0)}<br>${p.s<p.m?'Self-hosted cheaper':'Managed cheaper'}`;};
+  hit.onmouseleave=()=>{tip.style.display='none';line.style.display='none';};
+}
+function tornadoSVG(items,base,metric){
+  const rows=items.slice(0,10); const W=760,rowH=40,m={l:190,r:20,t:30,b:34}, H=m.t+m.b+rows.length*rowH;
+  const dv=r=>metric==='self'?r.dSelf:metric==='mg'?r.dMg:(r.dSelf-r.dMg);
+  const all=rows.flatMap(l=>l.res.map(dv)).concat([0]); let lo=Math.min(...all),hi=Math.max(...all); const pad=(hi-lo||1)*0.3; lo-=pad; hi+=pad;
+  const X=v=>m.l+(v-lo)/(hi-lo)*(W-m.l-m.r), x0=X(0);
+  let s=`<line class="axis" x1="${x0}" x2="${x0}" y1="${m.t-6}" y2="${H-m.b}" stroke-width="1.5"/>`;
+  rows.forEach((l,i)=>{const y=m.t+i*rowH;
+    s+=`<text class="t1" x="${m.l-10}" y="${y+rowH/2+2}" text-anchor="end">${esc(l.name)}</text>`;
+    l.res.forEach((r,j)=>{const v=dv(r), bx=Math.min(x0,X(v)), bw=Math.max(2,Math.abs(X(v)-x0)), by=y+4+j*16;
+      const c=v<0?'--down':'--up';
+      s+=`<rect x="${bx}" y="${by}" width="${bw}" height="12" rx="3" fill="var(${c})"><title>${esc(l.name)}: ${esc(r.label)} → ${money(v,0)}</title></rect>`;
+      const lx=v<0?bx-5:bx+bw+5; s+=`<text x="${lx}" y="${by+10}" text-anchor="${v<0?'end':'start'}">${esc(r.label)}  ${v>=0?'+':'−'}${money(Math.abs(v),0)}</text>`;});
+  });
+  s+=`<text x="${x0}" y="${m.t-12}" text-anchor="middle">baseline ${money(base,0)}</text><text x="${(m.l+W-m.r)/2}" y="${H-8}" text-anchor="middle">Change in monthly cost vs baseline ($)</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tornado chart of cost sensitivity">${s}</svg>`;
+}
+function sensHTML(R,sens){
+  const metric=tornadoMetric;
+  const key=metric==='self'?'swingSelf':metric==='mg'?'swingMg':'swingGap';
+  const items=[...sens.levers].sort((a,b)=>b[key]-a[key]);
+  const base=metric==='self'?sens.base.self:metric==='mg'?sens.base.mg:sens.base.self-sens.base.mg;
+  const pct=(d,b)=>`${d>=0?'+':'−'}${Math.abs(d/Math.max(b,1e-9)*100).toFixed(0)}%`;
+  const rows=items.map((l,i)=>`<tr><td>${i+1}</td><td class="l">${esc(l.name)}</td><td class="l">${l.res.map(r=>esc(r.label)).join(' / ')}</td><td>${l.res.map(r=>`${money(r.self,0)} (${pct(r.dSelf,sens.base.self)})`).join('<br>')}</td><td>${l.res.map(r=>`${money(r.mg,0)} (${pct(r.dMg,sens.base.mg)})`).join('<br>')}</td><td>${money(l[key],0)}</td></tr>`).join('');
+  return `<div class="card"><h2>Sensitivity and levers</h2>
+   <div class="tabs-sel">Rank by impact on: <select id="tMetric"><option value="self" ${metric==='self'?'selected':''}>Self-hosted monthly cost</option><option value="mg" ${metric==='mg'?'selected':''}>Managed monthly cost</option><option value="gap" ${metric==='gap'?'selected':''}>Gap (Self-hosted − Managed)</option></select></div>
+   <div class="legend"><span>${sw('--down')}cost falls</span><span>${sw('--up')}cost rises</span></div>
+   ${tornadoSVG(items,base,metric)}
+   ${det('senstbl','Show sensitivity table (numbers behind the chart)',`<div style="overflow:auto"><table><tr><th>Rank</th><th class="l">Lever</th><th class="l">Cases tested</th><th>${sw('--self')}Self-hosted /mo (Δ)</th><th>${sw('--api')}Managed /mo (Δ)</th><th>Swing</th></tr>${rows}</table></div>`,false)}
+   <div class="small mut" style="margin-top:6px">One-at-a-time changes with everything else at baseline, ranked by swing on the metric chosen above. Cache hit rate moves both sides (managed pricing and self-hosted prefill work); GPU price and quantization move only self-hosted; API price moves only managed.</div></div>`;
+}
+function fmtVal(f,v){ if(f[3]==='sel'){const o=f[5].opts.find(x=>x[0]===v); return o?o[1]:v;} return typeof v==='number'?(+v.toFixed(4)).toLocaleString():v; }
+function assumptionsHTML(R){
+  const rows=FIELDS.filter(f=>{const o=f[5];return !(o.show&&!o.show(R.S));}).map(f=>{
+    const u=!!touched[f[1]]; return `<tr><td class="l">${esc(f[2])}</td><td>${esc(fmtVal(f,R.S[f[1]]))} ${f[5].unit||''}</td><td><span class="chip ${u?'user':'def'}">${u?'user input':'default assumption'}</span></td><td class="l small">${esc(f[5].why)}</td></tr>`;}).join('');
+  const mk=MODELS[R.S.modelPreset]?.src||'', gk=GPUS[R.S.gpuType]?.src||'';
+  return `<div class="card"><h2>Assumptions</h2><div class="small mut"><span class="chip user">user input</span> you changed it · <span class="chip def">default assumption</span> replace if you know better. Specs dated ${SPEC_DATE}; price defaults are unverified placeholders.</div>
+   ${(`<div style="overflow:auto"><table><tr><th class="l">Input</th><th>Value</th><th>Status</th><th class="l">Rationale / source</th></tr>${rows}
+   <tr><td class="l">Model config source</td><td colspan="3" class="l small">${esc(mk)} (entered ${SPEC_DATE})</td></tr>
+   <tr><td class="l">GPU spec source</td><td colspan="3" class="l small">${esc(gk)} (entered ${SPEC_DATE}; not re-verified online: check the vendor datasheet)</td></tr>
+   <tr><td class="l">Modelling constants</td><td colspan="3" class="l small">730 h/month; INT4 = 0.5625 B/param; M/M/1 TTFT queue tail; first-order roofline throughput (not a benchmark)</td></tr></table></div>`)}</div>`;
+}
+function stepsHTML(R){
+  return `<div class="card"><h2>Step-by-step math</h2>${(`<div class="steps">${R.steps.map(s=>`<div style="margin:10px 0"><b>${esc(s.t)}</b><pre>${esc(s.f)}\n= ${esc(s.v)}</pre></div>`).join('')}</div>`)}</div>`;
+}
+let lastR=null,lastSens=null,raf=0;
+function update(){ cancelAnimationFrame(raf); raf=requestAnimationFrame(render); }
+function render(){
+  const R=compute(S,true), sens=sensitivity(S); lastR=R; lastSens=sens;
+  $('#out').innerHTML=summaryHTML(R)+warnsHTML(R)+beChartHTML(R)+missingHTML(R,sens)+sensHTML(R,sens)+fold('f_scen','Scenarios: peak month and utilization range',scenHTML(R))+fold('f_assump','Assumptions: every input, value and source',assumptionsHTML(R))+fold('f_steps','Step-by-step math',stepsHTML(R));
+  wireBeChart(R);
+  const t=$('#tMetric'); if(t) t.onchange=e=>{tornadoMetric=e.target.value;render();};
+  const n=matchMeasured(S).length; const st=$('#measStatus'); if(st) st.textContent=n?`${n} row(s) match ${S.modelName} + ${GPUS[S.gpuType]?.label||S.gpuName}: formulas overridden.`:`No rows match "${S.modelName}" + "${S.gpuType}": using formulas.`;
+  syncChips();
+}
+document.addEventListener('toggle',e=>{const d=e.target; if(d.tagName==='DETAILS'&&d.dataset.id){ if(d.open){openSet.add(d.dataset.id);openSet.delete('!'+d.dataset.id);} else {openSet.delete(d.dataset.id);openSet.add('!'+d.dataset.id);} }},true);
+
+// ---------- export / import
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+$('#btnJson').onclick=()=>{
+  const {measured,...inputs}=S;
+  const assumptions=FIELDS.map(f=>({key:f[1],label:f[2],value:S[f[1]],status:touched[f[1]]?'user input':'default assumption',rationale:f[5].why}));
+  download('inference-cost-scenario.json',JSON.stringify({tool:'Inference Cost Calculator',version:1,exported:new Date().toISOString(),specDate:SPEC_DATE,inputs,userEditedKeys:Object.keys(touched),measuredThroughput:measured,assumptions},null,2),'application/json');
+};
+$('#fileJson').onchange=e=>{const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{try{const j=JSON.parse(r.result); freshState(); Object.assign(S,j.inputs||{}); S.measured=j.measuredThroughput||[]; touched={}; (j.userEditedKeys||[]).forEach(k=>touched[k]=true); syncInputs(); renderMeas(); render();}catch(err){alert('Could not read JSON: '+err.message);}}; r.readAsText(f); e.target.value='';};
+$('#btnReset').onclick=()=>{freshState();syncInputs();renderMeas();render();};
+$('#btnCsv').onclick=()=>{
+  const R=lastR,sens=lastSens,s=R.S,q=v=>`"${String(v).replace(/"/g,'""')}"`; const L=[['section','item','value']];
+  const add=(sec,i,v)=>L.push([sec,i,v]);
+  const tot=R.tr.monthlyReq*(s.inTok+s.outTok);
+  add('summary','monthly_requests',Math.round(R.tr.monthlyReq)); add('summary','avg_rps',R.tr.avg); add('summary','peak_rps',R.tr.peak);
+  add('managed','monthly_cost_usd',R.mg.cost); add('managed','annual_cost_usd',R.mg.cost*12); add('managed','blended_usd_per_1M_tokens',R.mg.cost/tot*1e6); add('managed','cost_per_request_usd',R.mg.cost/R.tr.monthlyReq);
+  add('self_hosted','monthly_cost_usd',R.self.cost); add('self_hosted','annual_cost_usd',R.self.cost*12); add('self_hosted','blended_usd_per_1M_tokens',R.self.cost/tot*1e6); add('self_hosted','cost_per_request_usd',R.self.cost/R.tr.monthlyReq);
+  add('self_hosted','replicas',R.self.sp.rep); add('self_hosted','gpus_per_replica',R.d.gpr); add('self_hosted','total_gpus_peak',R.self.gpus); add('self_hosted','bottleneck',R.self.sp.bind);
+  add('self_hosted','busy_fraction',R.self.busy); add('self_hosted','idle_cost_usd_per_month',R.self.idleCost); add('self_hosted','effective_usd_per_active_gpu_hour',R.self.effGpuHr);
+  add('self_hosted','decode_tok_per_s_per_replica',R.d.decTps); add('self_hosted','prefill_ms',R.d.tp*1000); add('self_hosted','decode_step_ms',R.d.stepB*1000); add('self_hosted','effective_batch',R.d.Beff);
+  R.scen.forEach(c=>{add('scenario: '+c.name,'self_monthly',c.s.cost);add('scenario: '+c.name,'self_annual',c.s.cost*12);add('scenario: '+c.name,'managed_monthly',c.m.cost);add('scenario: '+c.name,'managed_annual',c.m.cost*12);});
+  sens.levers.forEach(l=>l.res.forEach(r=>{add('sensitivity: '+l.name,r.label+' self_monthly',r.self);add('sensitivity: '+l.name,r.label+' managed_monthly',r.mg);}));
+  if(R.be){R.be.cross.forEach(c=>add('break_even','volume_requests_per_month',c.V)); if(!R.be.cross.length) add('break_even','note','none in range');R.be.pts.forEach(p=>add('cost_vs_volume',Math.round(p.V)+' req: self|managed',p.s+'|'+p.m));}
+  R.W.forEach(w=>add('warning',w.lvl,w.msg));
+  download('inference-cost-results.csv',L.map(r=>r.map(q).join(',')).join('\n'),'text/csv');
+};
+buildInputs(); render();
+// ---------- scenario presets (each starts from the defaults, then applies its changes; changed fields count as "user input")
+const PRESETS=[
+ ['','Scenario preset: (pick one)',null],
+ ['defaults','Defaults (8B on H100, placeholder prices)',{}],
+ ['flat','Flat traffic (steady, no peaks)',{shape:'steady'}],
+ ['auto','Autoscale to follow load',{provision:'autoscale'}],
+ ['reserved','Reserved H100 rate',{costMode:'res'}],
+ ['lean','Lean HA: min 1 replica, 1.0x redundancy',{minReplicas:1,redundancy:1.0}],
+ ['l4','L4 GPU instead of H100',{gpuType:'l4'}],
+ ['m70','70B model on H100 (FP8), 70B-class API price',{modelPreset:'llama31-70b'}],
+ ['combo','Combo: autoscale + reserved + min 1 replica + 1.1x redundancy',{provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
+ ['combo2','Combo + peak ratio 2',{provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1,peakRatio:2}],
+ ['combo3','Combo + peak 1.5x + 60% cache hit',{provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1,peakRatio:1.5,cacheHit:60}],
+ ['combo70','70B combo (autoscale, reserved, min 1, 1.1x)',{modelPreset:'llama31-70b',provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
+ ['l4combo','L4 combo, ITL 100 ms',{gpuType:'l4',itl:100,provision:'autoscale',costMode:'res',minReplicas:1,redundancy:1.1}],
+];
+function applyPreset(id){
+  const pr=PRESETS.find(x=>x[0]===id); if(!pr||!pr[2]) return;
+  freshState();
+  const patch=pr[2];
+  if(patch.modelPreset){S.modelPreset=patch.modelPreset;applyModel(patch.modelPreset);}
+  if(patch.gpuType){S.gpuType=patch.gpuType;applyGpu(patch.gpuType);}
+  Object.entries(patch).forEach(([k,v])=>{ if(k==='modelPreset'||k==='gpuType') return; S[k]=v; touched[k]=true; });
+  syncInputs(); renderMeas(); render();
+}
+(function(){
+  const sel=$('#presetSel'); sel.innerHTML=PRESETS.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');
+  sel.onchange=()=>{applyPreset(sel.value);};
+  const reset=$('#btnReset'), old=reset.onclick; reset.onclick=()=>{sel.value='';old();};
+})();
+//==UI END
+</script>
+</body>
+</html>
